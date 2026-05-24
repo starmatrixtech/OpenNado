@@ -19,7 +19,9 @@ This project implements a **deep learning approach for tornado detection** using
 > - **Not for operational use**: Do not use for real-world tornado warnings without official NWS verification.
 > - **Active development**: Models, pipelines, and APIs are subject to change.
 > 
-> **🤖 Part of <a href="https://starmatrix.io/zeus">zeus</a>**: This project is developed within the Zeus AI research system.
+> **🤖 Part of <a href="https://starmatrix.io/zeus">Zeus</a>**: This project is developed within the Zeus AI research system.
+>
+> Join our Discord server for support & latest updates: https://discord.gg/kbf3gdrssU
 
 ---
 
@@ -282,60 +284,6 @@ radar_2.0/
 │
 └── .venv/                       # Python virtual environment
 ```
-
----
-
-## 🔧 Standardized Pipeline (CRITICAL)
-
-**ALWAYS use this workflow - NEVER load files manually:**
-
-```python
-from tornado_detection.pipeline.standard_loader import load_and_analyze
-from tornado_detection.pipeline.raster_converter import PolarToRasterConverter
-from tornado_detection.models.cnn import TornadoCNN
-import torch
-
-# Step 1: Load radar data (automatically handles .gz, sweep selection, couplet analysis)
-result = load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Step 2: Convert to raster (polar → Cartesian 256×256 grid)
-converter = PolarToRasterConverter(grid_size=256)
-feature_stack = converter.create_feature_stack(
-    loader_result=result,
-    features=['reflectivity', 'velocity', 'velocity_abs']
-)
-
-# Step 3: Prepare tensor (handle NaN values)
-tensor = torch.from_numpy(feature_stack).unsqueeze(0)
-tensor = torch.nan_to_num(tensor, nan=0.0, posinf=100.0, neginf=-100.0)
-
-# Step 4: Get prediction
-checkpoint = torch.load("experiments/training_output/best_model.pth", map_location='cpu')
-model_state = checkpoint.get('model_state_dict', checkpoint)
-input_channels = checkpoint.get('input_channels', 3)
-
-model = TornadoCNN(num_classes=2, input_channels=input_channels)
-model.load_state_dict(model_state)
-model.eval()
-
-with torch.no_grad():
-    output = model(tensor)
-    logits = output['logits'] if isinstance(output, dict) else output
-    prob = torch.softmax(logits, dim=1)
-    prediction = torch.argmax(logits, dim=1).item()
-    confidence = float(prob[0, prediction].item())
-
-print(f"Prediction: {'Tornado' if prediction == 1 else 'No Tornado'} ({confidence:.1%})")
-```
-
-**Key Rules:**
-1. ✅ **NEVER** manually load NEXRAD files - always use `load_and_analyze()`
-2. ✅ **NEVER** work with raw polar data for inference - always convert to raster first
-3. ✅ **ALWAYS** use the standardized workflow: Loader → Raster Converter → Tensor → Model
-4. ✅ **ALWAYS** check `result['couplet']` for velocity couplet analysis
-5. ✅ **Store all experiments in `experiments/`** - keep root directory clean
-
----
 
 ## 📚 Documentation
 
