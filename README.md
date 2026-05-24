@@ -28,10 +28,7 @@ This project implements a **deep learning approach for tornado detection** using
 ## 📊 What We've Achieved
 
 ### Model Performance
-- **✅ 100% accuracy** on validation set (33/33 events)
-- **✅ Perfect precision & recall** (0 false positives, 0 false negatives)
-- **✅ High confidence predictions** (93-99% for tornado events)
-- **✅ Explainable AI** with Grad-CAM attention maps showing where the model "looks"
+Early validation: 33/33 sample scans classified correctly in a small internal test set. This is not evidence of operational accuracy and requires large-scale validation
 
 ### Key Features
 1. **Multi-channel CNN** with attention mechanism
