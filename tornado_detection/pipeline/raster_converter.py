@@ -123,8 +123,8 @@ class PolarToRasterConverter:
                 # Only interpolate if within reasonable angular distance
                 if az_diff < 2.0:  # Within 2 degrees
                     # Find nearest range gate
-                    nearest_range_idx = np.argmin(np.abs(range_gates - r_target))
-                    nearest_range = range_gates[nearest_range_idx]
+                    nearest_range_idx = int(np.argmin(np.abs(range_gates - r_target)))
+                    nearest_range = float(range_gates[nearest_range_idx])
                     
                     # Check if range is valid
                     if abs(nearest_range - r_target) < self.resolution_km * 2:

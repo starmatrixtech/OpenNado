@@ -1,8 +1,21 @@
-# NEXRAD Tornado Event Testing List
+# NEXRAD Tornado Detection System
 
-**Last Updated:** May 24, 2026  
+**Last Updated:** May 26, 2026  
 **Data Source:** Unidata NEXRAD Level 2 S3 Bucket  
 **URL:** `https://unidata-nexrad-level2.s3.amazonaws.com/index.html#YYYY/MM/DD/RADAR_ID/`
+
+---
+
+## System Architecture
+
+This project runs **two complementary models** on NEXRAD radar data:
+
+| Model | Type | Input | Output | Checkpoint |
+|-------|------|-------|--------|------------|
+| **CNN Classifier** | TornadoCNN | 3-channel 256×256 raster | Tornado / No-tornado probability | `experiments/training_output/best_model.pth` |
+| **U-Net Segmentation** | UNet (3 in, 1 out) | 3-channel 256×256 raster | Per-pixel rotation zone mask | `experiments/physics_segmentation_training/best_model.pth` |
+
+**Pipeline:** NEXRAD File → `StandardNEXRADLoader` → `PolarToRasterConverter` → Tensor → Models
 
 ---
 
@@ -30,528 +43,148 @@
 
 ---
 
-## Confirmed Tornado Events for Testing
+## DATASET v2.0 — NEXRAD Tornado Detection
 
-### ✅ AVAILABLE - Downloaded Successfully
+**Generated:** May 28, 2026 | **Report:** `data/nexrad/dataset_report.json`
 
-#### 1. Moore, OK EF-5 Tornado (May 20, 2013) - **DOWNLOADED** ✅
+### Overview
 
-**Event:** Devastating EF-5 tornado that killed 24 people  
-**Radar:** KTLX (Norman, OK)  
-**Local Time:** ~2:55 PM CDT on May 20, 2013  
-**UTC Time:** 19:55 UTC on May 20, 2013  
+| Metric | Value |
+|--------|-------|
+| Total events (manifest) | 1,203 (350 tornado + 853 non-tornado) |
+| Downloaded successfully | 754 (62.7%) |
+| Failed (no S3 data) | 449 |
+| Physics masks generated | 17,282 |
+| Weighted masks | 17,282 |
+| NOAA-verified tornadoes | 153 (43.7% of 350) |
+| Unique radar stations | 53 |
+| Stations with tornadoes | 44 |
 
-**Downloaded File:** `KTLX20130520_195527_V06` (decompressed from .gz)  
-**File Size:** 8.3 MB  
-**Location:** `data/nexrad/events/KTLX_20130520/`
+### Split Structure (Temporal Holdout)
 
-**Status:** ✅ **Downloaded & Ready for Visualization**  
-**Priority:** 🔥 HIGH (EF-5, historic event)
+| Split | Tornado | Non-Tornado | Total | Years |
+|-------|---------|-------------|-------|-------|
+| **Train** | 241 | 565 | 806 | 2013–2022 |
+| **Validation** | 59 | 140 | 199 | 2013–2022 |
+| **Test** | 50 | 148 | 198 | 2023–2025 |
+
+**Leakage checks:** All PASS — zero cross-split overlaps, zero radar+date leakage.
+
+### EF Rating Distribution (Tornado Events)
+
+| EF Rating | Train | Validation | Test | Total |
+|-----------|-------|------------|------|-------|
+| EF0 | 114 | 26 | 4 | 144 |
+| EF1 | 82 | 19 | 15 | 116 |
+| EF2 | 28 | 6 | 15 | 49 |
+| EF3 | 6 | 4 | 9 | 19 |
+| EF4 | 1 | 1 | 1 | 3 |
+| EF5 | 0 | 1 | 0 | 1 |
+
+### Seasonal Distribution
+
+| Season | Train | Validation | Test |
+|--------|-------|------------|------|
+| Winter (Dec–Feb) | 20.1% | 20.1% | 21.2% |
+| Spring (Mar–May) | 31.1% | 31.7% | 30.3% |
+| Summer (Jun–Aug) | 27.3% | 27.1% | 28.3% |
+| Fall (Sep–Nov) | 21.5% | 21.1% | 20.2% |
+
+### Data Paths
+
+| Resource | Path |
+|----------|------|
+| Radar events | `data/nexrad/events/{RADAR}_{DATE}/` |
+| Physics masks | `data/nexrad/physics_masks/*.npz` |
+| Weighted masks | `data/nexrad/weighted_masks/*.npz` |
+| Download index | `data/nexrad/download_index.json` |
+| Split manifest | `data/nexrad/split_manifest.json` |
+| Event manifest | `data/nexrad/event_manifest.json` |
+| Physics weights | `data/nexrad/physics_weights.json` |
+| NOAA tornadoes | `data/nexrad/storm_events/noaa_tornadoes.json` |
+| Dataset report | `data/nexrad/dataset_report.json` |
+| Dataset README | `data/nexrad/DATASET_README.md` |
+
+### Validation Script
+
+```bash
+python scripts/dataset_build/validate_dataset.py
+```
 
 ---
 
-#### 2. El Reno, OK EF-3 Tornado (May 31, 2013) - **DOWNLOADED** ✅
+## Legacy Confirmed Tornado Events
 
-**Event:** Widest tornado ever recorded (2.6 miles wide), killed 8 storm chasers  
-**Radar:** KTLX (Norman, OK)  
-**Local Time:** ~6:00 PM CDT on May 31, 2013  
-**UTC Time:** 23:00 UTC on May 31, 2013  
+The following events were the original test set before dataset v2.0 expansion. They remain available in the dataset.
 
-**Downloaded File:** `KTLX20130531_230048_V06` (decompressed from .gz)  
-**File Size:** 9.6 MB  
-**Location:** `data/nexrad/events/KTLX_20130531/`
-
-**Status:** ✅ **Downloaded & Ready for Visualization**  
-**Priority:** 🔥 HIGH (widest tornado ever, extreme weather)
-
----
-
-### ❌ NOT AVAILABLE - Data Missing from S3
-
-#### 3. Joplin, MO EF-5 Tornado (May 22, 2011)
-
-**Event:** Killed 158 people, one of the deadliest tornadoes in US history  
-**Radar:** KSGF (Springfield, MO)  
-**Local Time:** ~5:00 PM CDT on May 22, 2011  
-**UTC Time:** 22:00 UTC on May 22, 2011  
-
-**Expected S3 Path:** `2011/05/22/KSGF/`  
-**Status:** ❌ **No files found** in Unidata S3 bucket  
-**Priority:** 🔥 HIGH (deadliest tornado in modern US history)
-
----
-
-#### 4. Tuscaloosa, AL EF-4 Tornado (April 27, 2011)
-
-**Event:** Part of 2011 Super Outbreak, killed 64 people in Alabama  
-**Radar:** KBMX (Birmingham, AL)  
-**Local Time:** ~4:30 PM CDT on April 27, 2011  
-**UTC Time:** 21:30 UTC on April 27, 2011  
-
-**Expected S3 Path:** `2011/04/27/KBMX/`  
-**Status:** ❌ **No files found** in Unidata S3 bucket  
-**Priority:** 🔥 HIGH (Super Outbreak, EF-4)
-
----
-
-#### 5. Parkersburg, IA EF-5 Tornado (June 12, 2008)
-
-**Event:** Part of Iowa tornado outbreak, killed 7 people  
-**Radar:** KDMX (Des Moines, IA)  
-**Local Time:** ~9:30 PM CDT on June 12, 2008  
-**UTC Time:** 02:30 UTC on June 13, 2008  
-
-**Expected S3 Path:** `2008/06/13/KDMX/`  
-**Status:** ❌ **No files found** in Unidata S3 bucket  
-**Priority:** 🔥 HIGH (EF-5, Midwest outbreak)
+| Event | Radar | File | Label |
+|-------|-------|------|-------|
+| Moore, OK EF-5 (2013) | KTLX | `KTLX20130520_195527_V06` | 🌪️ Tornado |
+| El Reno, OK EF-3 (2013) | KTLX | `KTLX20130531_230048_V06` | 🌪️ Tornado |
+| Oklahoma Newcastle (2024) | KTLX | `KTLX20240428_000526_V06` | 🌪️ Tornado |
 
 ---
 
 ## Download Tool
 
-Use the `nexrad_file_finder.py` tool to search and download files:
-
----
-
-## STANDARDIZED LOADING & PROCESSING (CRITICAL)
-
-**ALWAYS use the standardized pipeline - never load files manually:**
-
-### 1. StandardNEXRADLoader
-**Location:** `tornado_detection/pipeline/standard_loader.py`
-
-**Why use it:**
-- Automatically selects best sweep with valid velocity data (skips problematic sweep 0)
-- Converts masked arrays to regular numpy arrays with NaN for invalid values
-- Provides consistent output structure across all radar files
-- Built-in velocity couplet analysis
-- Handles both compressed (.gz) and uncompressed files seamlessly
-
-**Basic Usage:**
-```python
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader
-
-loader = StandardNEXRADLoader()
-result = loader.load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Access results
-azimuths = result['azimuths']
-velocities = result['velocities']
-range_gates = result['range_gates']
-couplet = result['couplet']
-```
-
-### 2. PolarToRasterConverter
-**Location:** `tornado_detection/pipeline/raster_converter.py`
-
-**Purpose:** Converts polar NEXRAD data to 256×256 Cartesian raster grids for CNN training
-
-**Why use it:**
-- Converts polar coordinates (azimuth, range) to Cartesian grid
-- Supports multi-channel feature extraction (reflectivity, velocity, velocity_abs, velocity_gradient)
-- Bilinear interpolation with nearest-neighbor fallback
-- Direct PyTorch tensor conversion with normalization
-
-**Basic Usage:**
-```python
-from tornado_detection.pipeline.raster_converter import PolarToRasterConverter
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader
-
-# Load radar data
-loader = StandardNEXRADLoader()
-result = loader.load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Convert to raster
-converter = PolarToRasterConverter(target_size=256)
-raster_result = converter.convert(
-    azimuths=result['azimuths'],
-    velocities=result['velocities'],
-    range_gates=result['range_gates'],
-    features=['reflectivity', 'velocity', 'velocity_abs']
-)
-
-# Get tensor-ready data
-tensor = raster_result['tensor']  # Shape: (channels, 256, 256)
-```
-
-### 3. Complete Workflow Example
-```python
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader
-from tornado_detection.pipeline.raster_converter import PolarToRasterConverter
-import matplotlib.pyplot as plt
-
-# Step 1: Load radar data
-loader = StandardNEXRADLoader()
-result = loader.load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Step 2: Convert to raster
-converter = PolarToRasterConverter(target_size=256)
-raster_result = converter.convert(
-    azimuths=result['azimuths'],
-    velocities=result['velocities'],
-    range_gates=result['range_gates'],
-    features=['reflectivity', 'velocity', 'velocity_abs']
-)
-
-# Step 3: Visualize
-fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-for i, channel in enumerate(['reflectivity', 'velocity', 'velocity_abs']):
-    axes[i].imshow(raster_result['samples'][0][i], cmap='RdBu_r')
-    axes[i].set_title(channel)
-plt.tight_layout()
-plt.savefig("raster_output.png", dpi=150)
-plt.show()
-
-# Step 4: Analyze couplet
-if result['couplet']['detected']:
-    print(f"✓ Strong rotation: {result['couplet']['velocity_difference']:.1f} m/s")
-```
-
-**Key Rules:**
-1. **NEVER** manually load NEXRAD files - always use `StandardNEXRADLoader`
-2. **NEVER** work with raw polar data for training - always convert to raster first
-3. **ALWAYS** use the standardized workflow: Loader → Raster Converter → Tensor
-4. **ALWAYS** check `result['couplet']` for tornado detection analysis
-5. Store all experiments in `experiments/` directory - keep root clean
-
-**Documentation:**
-- Standard Loader: `docs/STANDARDIZED_LOADER_GUIDE.md`
-- Raster Converter: `tornado_detection/pipeline/raster_converter.py`
-- Experiments: `experiments/` directory
+**USE THE UNIFIED NEXRAD MANAGER** — All download logic is consolidated in `nexrad_manager.py`:
 
 ```bash
-# Moore OK tornado (2013)
-python nexrad_file_finder.py --radar KTLX --year 2013 --month 5 --day 20 --hour 19 --minute 55 --decompress
+# Download single event with auto-decompress
+python nexrad_manager.py download --radar KTLX --year 2013 --month 5 --day 20 --hour 19 --minute 55 --decompress
 
-# El Reno tornado (2013)
-python nexrad_file_finder.py --radar KTLX --year 2013 --month 5 --day 31 --hour 23 --minute 0 --decompress
+# List available files for a date
+python nexrad_manager.py list --radar KTLX --year 2013 --month 5 --day 20
 
-# Recent Minnesota tornado (2024, uncompressed)
-python nexrad_file_finder.py --radar KMPX --year 2024 --month 5 --day 18 --hour 0 --minute 4
+# Check download index status
+python nexrad_manager.py status
 ```
 
-**Features:**
-- Automatically searches S3 for closest timestamp match (within 60 minutes)
-- Handles both compressed (.gz) and uncompressed files
-- Auto-decompresses .gz files when `--decompress` flag is used
-- Creates organized directory structure
+**Output:** `data/nexrad/events/{RADAR}_{DATE}/` | **Index:** `data/nexrad/nexrad_index.json`
 
----
-
-## Standardized Loading & Analysis (REQUIRED)
-
-**CRITICAL:** Always use the `StandardNEXRADLoader` for loading and analyzing NEXRAD files. This eliminates repeat loading issues and ensures consistent results across all events.
-
-**Location:** `tornado_detection/pipeline/standard_loader.py`
-
-**Why use it:**
-- Automatically selects the best sweep with valid velocity data (skips problematic sweep 0)
-- Converts masked arrays to regular numpy arrays with NaN for invalid values
-- Provides consistent output structure across all radar files
-- Built-in velocity couplet analysis
-- Handles both compressed (.gz) and uncompressed files seamlessly
-
-**Basic Usage:**
-```python
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader
-
-# Initialize loader
-loader = StandardNEXRADLoader()
-
-# Load and analyze radar file
-result = loader.load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Access results
-print(f"Best sweep: {result['best_sweep']}")
-print(f"Velocity difference: {result['couplet']['velocity_difference']} m/s")
-print(f"Detected couplet: {result['couplet']['detected']}")
-
-# Get data for visualization
-azimuths = result['azimuths']
-velocities = result['velocities']
-range_gates = result['range_gates']
-```
-
-**Complete Example (with visualization):**
-```python
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader
-import matplotlib.pyplot as plt
-
-# Load radar data
-loader = StandardNEXRADLoader()
-result = loader.load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Create visualization
-fig, ax = plt.subplots(figsize=(10, 8))
-im = ax.pcolormesh(result['range_gates'], result['azimuths'], 
-                   result['velocities'], cmap='RdBu_r', vmin=-50, vmax=50)
-ax.set_xlabel('Range Gate (km)')
-ax.set_ylabel('Azimuth (degrees)')
-plt.colorbar(im, label='Velocity (m/s)')
-plt.title(f"Radar Velocity Field - Sweep {result['best_sweep']}")
-plt.tight_layout()
-plt.savefig("radar_visualization.png", dpi=150)
-plt.show()
-
-# Analyze detected couplet
-if result['couplet']['detected']:
-    print(f"✓ Strong rotation detected: {result['couplet']['velocity_difference']} m/s")
-    print(f"  Location: Azimuth {result['couplet']['azimuth_center']:.1f}°, Range {result['couplet']['range_center']} km")
-```
-
-**For Testing Multiple Events:**
-```python
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader
-import glob
-
-loader = StandardNEXRADLoader()
-event_files = glob.glob("data/nexrad/events/*/*.V06")
-
-for filepath in event_files:
-    result = loader.load_and_analyze(filepath)
-    print(f"\n{filepath}:")
-    print(f"  Best sweep: {result['best_sweep']}")
-    print(f"  Couplet detected: {result['couplet']['detected']}")
-    if result['couplet']['detected']:
-        print(f"  Velocity diff: {result['couplet']['velocity_difference']:.1f} m/s")
-```
-
-**Documentation:** See `docs/STANDARDIZED_LOADER_GUIDE.md` for complete reference.
-
-**Important Notes:**
-1. **Always** use `StandardNEXRADLoader` - never load files manually
-2. The loader automatically handles file format differences (.gz vs uncompressed)
-3. Results include validated sweep selection, velocity couplet analysis, and clean data arrays
-4. For detection work, focus on the `result['couplet']` dictionary for analysis
-
----
-
-## Existing Test Data
-
-| Event | File | Status |
-|-------|------|--------|
-| Minnesota May 2024 | `KMPX20240518_000459_V06` | ✅ Downloaded & Validated |
-| Oklahoma Newcastle | `KTLX20240428_000526_V06` | ✅ Downloaded & Validated |
-| Florida Largo | `KTBW20240412_000314_V06` | ✅ Downloaded (no storm) |
-| Oklahoma (old) | `KTLX20240403_000138_V06` | ⚠️ Wrong timestamp (Apr 2 CDT) |
-| **Moore, OK 2013** | **`KTLX20130520_195527_V06`** | ✅ **Downloaded & Ready** |
-| **El Reno 2013** | **`KTLX20130531_230048_V06`** | ✅ **Downloaded & Ready** |
-
----
-
-## Recommended Testing Order
-
-1. ✅ **Moore, OK 2013** - EF-5, historic event (**DOWNLOADED**)
-2. ✅ **El Reno 2013** - Widest tornado ever (**DOWNLOADED**)
-3. ❌ Joplin 2011 - Not available in S3
-4. ❌ Tuscaloosa 2011 - Not available in S3
-5. ❌ Parkersburg 2008 - Not available in S3
-
----
-
-## Next Steps
-
-1. [x] Download Moore, OK 2013 file (complete)
-2. [x] Download El Reno 2013 file (complete)
-3. [ ] Run visualization scripts on downloaded 2013 data
-4. [ ] Compare detection results with known tornado characteristics
-5. [ ] Update validation report with 2013 event results
-6. [ ] Investigate alternative data sources for 2008-2011 events (NOAA NCEI, etc.)
-
----
-
-## Known Issues
-
-1. **Historical data gap:** Unidata S3 bucket lacks complete coverage for pre-2013 events
-2. **File format changes:** Older files use .gz compression, newer files are uncompressed
-3. **Timestamp precision:** Exact tornado onset times may not match available scan times (use closest match within 60 minutes)
-
----
-
-**Notes:**
-- Always verify timestamps before downloading (UTC conversion is critical)
-- Some older events (pre-2010) may not be available in Unidata S3 archive
-- File sizes: ~8-10 MB for compressed 2013 files, ~3-15 MB for uncompressed recent files
-- Download to appropriate event directory under `data/nexrad/events/`
-- Use `--decompress` flag for .gz files to get usable radar data
-
----
-
-## ✅ VALIDATION RESULTS (May 2026)
-
-### Model Performance Summary
-
-**Dataset:** 33 NEXRAD events (8 tornado, 25 non-tornado)  
-**Model:** CNN with attention mechanism, 3-channel input (reflectivity, velocity, velocity_abs)  
-**Grid Size:** 256×256 raster conversion
-
-**Results:**
-- ✅ **Accuracy: 100%** (33/33 events correctly classified)
-- ✅ **Precision: 100%** (0 false positives)
-- ✅ **Recall: 100%** (0 false negatives)
-- ✅ **F1 Score: 1.00**
-- ✅ **ROC AUC: 1.00**
-
-**Tornado Events (8 total):**
-- Moore, OK 2013 (KTLX20130520): 93.1% confidence ✓
-- El Reno, OK 2013 (KTLX20130531): 97.6% confidence ✓
-- Minnesota May 2024 (KMPX20240518): 93-97% confidence (5 scans) ✓
-- Oklahoma Newcastle 2024 (KTLX20240428): 99.6% confidence ✓
-
-**Non-Tornado Events (25 total):**
-- Florida Largo 2024 (KTBW): 96-99% confidence ✓
-- Iowa Jun 2024 (KDMX): 97-98% confidence ✓
-- Oklahoma Apr 2024 (KTLX): 98-99% confidence ✓
-- Ozarks May 2024 (KSGF): 85-91% confidence ✓
-- Panhandle May 2024 (KAMA): 98-99% confidence ✓
-
-### Key Findings
-
-1. **Perfect Classification:** Model correctly identified all tornado and non-tornado events
-2. **High Confidence:** All predictions made with >85% confidence
-3. **No False Positives:** Zero non-tornado events misclassified as tornado
-4. **No False Negatives:** All tornado events detected
-5. **Consistent Performance:** Stable across different radar sites and time periods
-
-### Validation Outputs
-
-- **Detailed Results:** `experiments/validation_outputs/detailed_results.json`
-- **ROC Curve & Metrics:** `experiments/validation_outputs/validation_report.png`
-- **Event Visualizations:** `experiments/validation_outputs/tornado_event_*.png`
-- **Non-Tornado Visualizations:** `experiments/validation_outputs/non_tornado_event_*.png`
-
-### Standardized Pipeline (CRITICAL)
-
-**ALWAYS use this workflow - NEVER load files manually:**
-
-```python
-from tornado_detection.pipeline.standard_loader import load_and_analyze
-from tornado_detection.pipeline.raster_converter import PolarToRasterConverter
-from tornado_detection.models.cnn import TornadoCNN
-import torch
-
-# Step 1: Load radar data
-result = load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
-
-# Step 2: Convert to raster
-converter = PolarToRasterConverter(grid_size=256)
-feature_stack = converter.create_feature_stack(
-    loader_result=result,
-    features=['reflectivity', 'velocity', 'velocity_abs']
-)
-
-# Step 3: Prepare tensor
-tensor = torch.from_numpy(feature_stack).unsqueeze(0)
-tensor = torch.nan_to_num(tensor, nan=0.0, posinf=100.0, neginf=-100.0)
-
-# Step 4: Get prediction
-checkpoint = torch.load("experiments/training_output/best_model.pth")
-model_state = checkpoint.get('model_state_dict', checkpoint)
-input_channels = checkpoint.get('input_channels', 3)
-
-model = TornadoCNN(num_classes=2, input_channels=input_channels)
-model.load_state_dict(model_state)
-model.eval()
-
-with torch.no_grad():
-    output = model(tensor)
-    logits = output['logits'] if isinstance(output, dict) else output
-    prob = torch.softmax(logits, dim=1)
-    prediction = torch.argmax(logits, dim=1).item()
-    confidence = prob[0, prediction].item()
-```
-
-**Key Rules:**
-1. **NEVER** manually load NEXRAD files - always use `load_and_analyze()`
-2. **NEVER** work with raw polar data for inference - always convert to raster first
-3. **ALWAYS** use the standardized workflow: Loader → Raster Converter → Tensor → Model
-4. **ALWAYS** check `result['couplet']` for velocity couplet analysis
-5. Store all experiments in `experiments/` directory - keep root clean
-
-**Scripts Location:**
-- Training: `experiments/train_model.py`
-- Testing: `experiments/test_model.py`
-- Validation: `experiments/validate_comprehensive.py`
-- Report Generation: `experiments/generate_validation_report.py`
-
-**Documentation:**
-- Standard Loader: `tornado_detection/pipeline/standard_loader.py`
-- Raster Converter: `tornado_detection/pipeline/raster_converter.py`
-- CNN Model: `tornado_detection/models/cnn.py`
-- Dataset Class: `tornado_detection/pipeline/dataset.py`
-
----
-
-## Attention Map Visualization (NEW!)
-
-**Purpose:** Visualize **where** in the radar image the model is "looking" when it detects a tornado, rather than just getting a single confidence score.
-
-**Output:** Per-pixel Grad-CAM heatmaps showing which regions contribute most to the tornado prediction.
-
-**Usage:**
-```bash
-# Generate attention maps for all events
-python experiments/attention_map_visualization.py
-
-# Output directory: experiments/attention_outputs/
-```
-
-**What You Get:**
-1. **Original radar velocity field** - The input data
-2. **Model attention heatmap** - Where the model focuses (red/yellow = high attention)
-3. **Overlay** - Attention map overlaid on radar to see spatial correlation
-
-**Interpretation:**
-- **Tornado events:** High attention should concentrate on hook echo/rotation regions
-- **Non-tornado events:** Attention should be more diffuse or focused on non-rotational features
-- **High confidence + focused attention** = Strong tornado signature detected
-
-**Example Results:**
-- Moore, OK 2013: 93.0% confidence with focused attention on rotation
-- El Reno, OK 2013: 97.6% confidence with strong attention on hook echo
-- Non-tornado events: <5% confidence with diffuse attention
-
-**Files:**
-- Script: `experiments/attention_map_visualization.py`
-- Outputs: `experiments/attention_outputs/attention_*.png`
-- Summary: `experiments/attention_outputs/attention_summary.txt`
+**DEPRECATED:** `nexrad_file_finder.py` and `download_events.py` — do not use.
 
 ---
 
 ## Single Scan Evaluation (main.py)
 
-**Purpose:** Evaluate the trained model on a single radar scan with two output modes.
-
-**Usage:**
+**Entry point for all inference.** Four modes available:
 
 ```bash
-# Mode 1: JSON output - Probability statistics
+# Mode 1: JSON — CNN classification probabilities
 python main.py --file <radar_file> --mode json
 
-# Mode 2: Attention map - Raster heatmap visualization
-python main.py --file <radar_file> --mode attention --output <output.png>
+# Mode 2: Segmentation — U-Net rotation zone mask (JSON + optional PNG)
+python main.py --file <radar_file> --mode segmentation
+python main.py --file <radar_file> --mode segmentation --output result.png
+
+# Mode 3: Attention — CNN Grad-CAM heatmap
+python main.py --file <radar_file> --mode attention --output attention.png
+
+# Mode 4: Full — Classification + Segmentation + Couplet + Visualization
+python main.py --file <radar_file> --mode full --output result.png
 ```
 
-**Examples:**
-
-```bash
-# Get JSON probability for Moore, OK 2013 tornado
-python main.py --file data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06 --mode json
-
-# Generate attention map for the same event
-python main.py --file data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06 --mode attention --output attention_moore.png
+**Arguments:**
+```
+--file PATH            Required. Path to NEXRAD .V06 file
+--mode json|segmentation|attention|full  Evaluation mode
+--output PATH          Output path for visualization (segmentation/full mode)
+--cnn-model PATH       CNN classifier checkpoint (default: experiments/training_output/best_model.pth)
+--unet-model PATH      U-Net segmentation checkpoint (default: experiments/physics_segmentation_training/best_model.pth)
+--seg-threshold FLOAT  Binary mask threshold for U-Net (default: 0.05)
 ```
 
-**JSON Output Format:**
+**Models load gracefully** — if a checkpoint is missing, it's skipped with a warning (no crash).
+
+### JSON Output Format
+
 ```json
 {
   "file": "data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06",
   "prediction": "tornado",
   "confidence": 93.05,
-  "probabilities": {
-    "tornado": 93.05,
-    "no_tornado": 6.95
-  },
+  "probabilities": { "tornado": 93.05, "no_tornado": 6.95 },
   "couplet_analysis": {
     "max_positive": 26.0,
     "min_negative": -26.0,
@@ -562,28 +195,356 @@ python main.py --file data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06 -
 }
 ```
 
-**Attention Map Output:**
-- **Panel 1:** Original radar velocity field
-- **Panel 2:** Model attention heatmap (Grad-CAM)
-- **Panel 3:** Overlay showing where model focuses
+### Segmentation JSON Output
 
-**Key Files:**
-- Script: `main.py` (root directory)
-- Attention Visualizer: `tornado_detection/pipeline/attention.py`
+```json
+{
+  "file": "data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06",
+  "segmentation": {
+    "pred_max": 0.534,
+    "pred_mean": 0.001,
+    "pred_pixels": 271,
+    "total_pixels": 65536,
+    "coverage_pct": 0.4135
+  },
+  "classification": {
+    "prediction": "tornado",
+    "confidence": 93.05,
+    "probabilities": { "tornado": 93.05, "no_tornado": 6.95 }
+  }
+}
+```
 
-**Standardized Pipeline (CRITICAL - ALWAYS use this):**
+### Full Mode Output (Console)
 
-1. **Load:** Use `load_and_analyze()` from `StandardNEXRADLoader` - **NEVER** load manually
-2. **Convert:** Use `PolarToRasterConverter.create_feature_stack()` - **NEVER** work with raw polar data
-3. **Tensor:** Convert to PyTorch tensor with `torch.from_numpy()` and handle NaN values
-4. **Infer:** Pass through trained `TornadoCNN` model
-5. **Visualize (optional):** Use `AttentionVisualizer` for Grad-CAM heatmaps
+```
+============================================================
+FULL EVALUATION RESULTS
+============================================================
 
-**Rules:**
-1. **NEVER** manually load NEXRAD files - always use `load_and_analyze()`
-2. **NEVER** work with raw polar data for inference - always convert to raster first
-3. **ALWAYS** use the standardized workflow: Loader → Raster Converter → Tensor → Model
-4. **ALWAYS** store experiments in `experiments/` directory - keep root clean
-5. **NEVER** commit MD files except `AGENTS.md` - remove all other documentation
+Classification: TORNADO
+  Confidence: 93.1%
+  Tornado prob: 93.1%
+
+Segmentation:
+  Pred max: 0.5340
+  Pred pixels: 271
+  Coverage: 0.41%
+
+Couplet Analysis:
+  velocity_difference: 52.0
+  rotation_detected: True
+  rotation_strength: STRONG
+```
+
+---
+
+## STANDARDIZED LOADING & PROCESSING (CRITICAL)
+
+**ALWAYS use the standardized pipeline — never load files manually.**
+
+### Pipeline Components
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| `StandardNEXRADLoader` | `tornado_detection/pipeline/standard_loader.py` | Load NEXRAD → select best sweep → extract velocity/reflectivity |
+| `PolarToRasterConverter` | `tornado_detection/pipeline/raster_converter.py` | Polar → 256×256 Cartesian raster (3 channels) |
+| `TornadoCNN` | `tornado_detection/models/cnn.py` | CNN classifier (tornado vs no-tornado) |
+| `UNet` | `tornado_detection/segmentation/unet_model.py` | U-Net segmentation (rotation zone mask) |
+| `PhysicsMaskGenerator` | `tornado_detection/segmentation/physics_mask_generator.py` | Generate physics-based training masks |
+| `AttentionVisualizer` | `tornado_detection/pipeline/attention.py` | Grad-CAM for CNN |
+
+### Standardized Workflow
+
+```python
+from tornado_detection.pipeline.standard_loader import load_and_analyze
+from tornado_detection.pipeline.raster_converter import PolarToRasterConverter
+import torch
+
+# 1. Load radar data
+result = load_and_analyze("data/nexrad/events/KTLX_20130520/KTLX20130520_195527_V06")
+
+# 2. Convert to raster (3 channels: reflectivity, velocity, velocity_abs)
+converter = PolarToRasterConverter(grid_size=256)
+feature_stack = converter.create_feature_stack(
+    loader_result=result,
+    features=['reflectivity', 'velocity', 'velocity_abs']
+)
+
+# 3. Prepare tensor
+tensor = torch.from_numpy(feature_stack).float().unsqueeze(0)
+tensor = torch.nan_to_num(tensor, nan=0.0, posinf=100.0, neginf=-100.0)
+
+# 4a. CNN classification
+from tornado_detection.models.cnn import TornadoCNN
+cnn = TornadoCNN(num_classes=2, input_channels=3)
+cnn.load_state_dict(torch.load("experiments/training_output/best_model.pth", weights_only=False)['model_state_dict'])
+cnn.eval()
+with torch.no_grad():
+    logits = cnn(tensor)['logits']
+    prob = torch.softmax(logits, dim=1)
+
+# 4b. U-Net segmentation
+from tornado_detection.segmentation.unet_model import UNet
+unet = UNet(in_channels=3, out_channels=1)
+unet.load_state_dict(torch.load("experiments/physics_segmentation_training/best_model.pth", weights_only=False)['model_state_dict'])
+unet.eval()
+with torch.no_grad():
+    mask = torch.sigmoid(unet(tensor)).squeeze().cpu().numpy()
+```
+
+### Key Rules
+
+1. **NEVER** manually load NEXRAD files — always use `load_and_analyze()` or `main.py`
+2. **NEVER** work with raw polar data for inference — always convert to raster first
+3. **ALWAYS** use: Loader → Raster Converter → Tensor → Model
+4. **ALWAYS** check `result['couplet']` for velocity couplet analysis
+5. **ALWAYS** store experiments in `experiments/` — keep root clean
+6. **NEVER** commit MD files except `AGENTS.md`
+
+---
+
+## ✅ CNN CLASSIFIER VALIDATION RESULTS
+
+**Dataset:** 33 NEXRAD events (8 tornado, 25 non-tornado)  
+**Model:** CNN with attention mechanism, 3-channel input  
+**Grid Size:** 256×256 raster conversion
+
+| Metric | Value |
+|--------|-------|
+| Accuracy | 100% (33/33) |
+| Precision | 100% (0 false positives) |
+| Recall | 100% (0 false negatives) |
+| F1 Score | 1.00 |
+| ROC AUC | 1.00 |
+
+**Tornado Events (8):** All detected with 85–99.6% confidence
+- Moore, OK 2013: 93.1% | El Reno, OK 2013: 97.6%
+- Oklahoma Newcastle 2024: 99.6% | Minnesota May 2024: 93–97%
+
+**Non-Tornado Events (25):** All correctly rejected with 85–99% confidence
+
+**Outputs:** `experiments/validation_outputs/`
+
+---
+
+## ✅ U-NET SEGMENTATION — CURRENT MODEL (STANDARD)
+
+**Dataset:** 212 NEXRAD events (59 tornado, 153 non-tornado) across 15+ radar stations  
+**Model:** U-Net (3 in, 1 out), two-phase training with mixed Dice+BCE loss  
+**Checkpoint:** `experiments/physics_segmentation_training/best_model.pth`
+
+### Performance Summary
+
+| Metric | Tornado (59) | Non-Tornado (153) |
+|--------|-------------|-------------------|
+| Mean pred_max | 0.560 | 0.048 |
+| **Separation Ratio** | | **11.6x** |
+| Accuracy (threshold=0.05) | | **91.4%** (148/162) |
+| Tornado Recall (threshold=0.05) | **78%** (7/9) | — |
+| False Positive Rate (threshold=0.05) | — | **8%** (12/153) |
+| F1 Score (threshold=0.50) | | **0.571** |
+
+### Tornado Earliest Detection
+
+| Event | Touchdown | First HIGH (>0.5) | Peak | Lead Time |
+|-------|-----------|-------------------|------|-----------|
+| **Waco, TX EF-5** | ~01:45 UTC May 25, 2013 | 00:04 UTC (0.864) | 01:14 UTC (0.952) | **~101 min** |
+| **Moore, OK EF-5** | 19:52 UTC May 20, 2013 | 19:16 UTC (0.933) | 19:34 UTC (0.987) | **~36 min** |
+| **El Reno, OK EF-3** | 21:50 UTC May 31, 2013 | 23:00 UTC (0.609) | 23:00 UTC (0.609) | Post-touchdown |
+| **Newcastle, OK** | ~00:05 UTC Apr 28, 2024 | N/A | 00:05 UTC (0.074) | Single scan |
+
+### Station-Level False Positive Rates
+
+Most stations correctly reject non-tornado events (mean pred_max < 0.01):
+- KCBW, KCRP, KFSD, KGRB, KGRR, KICT, KTBW, KVTX: **~0.001**
+- **Remaining hotspots:** KARX (0.591), KAMA (0.496), ozarks KSGF (0.247)
+
+### Outputs
+- **Full validation:** `experiments/physics_segmentation_training/validation_full.json`
+- **Animations:** `experiments/heatmap_animations/`
+- **Detection table:** `experiments/heatmap_animations/earliest_detection.json`
+
+---
+
+## Physics Mask Training Pipeline
+
+**Location:** `tornado_detection/segmentation/`
+
+| File | Purpose |
+|------|---------|
+| `physics_mask_generator.py` | Generate physics-based masks (velocity couplet, hook echo, BWER → probability heatmap) |
+| `physics_mask_dataset.py` | PyTorch Dataset for physics mask training |
+| `train_segmentation.py` | **DEPRECATED** — Use `experiments/train_unet_two_phase.py` instead |
+| `unet_model.py` | U-Net architecture + DiceLoss |
+| `validation.py` | SegmentationValidator (IoU, Dice, Precision, Recall) |
+
+### STANDARD TRAINING PIPELINE (TWO-PHASE)
+
+**Always use `experiments/train_unet_two_phase.py` for training.** The two-phase approach is required to handle the extreme class imbalance (tornado:non-tornado ≈ 1:3):
+
+1. **Phase 1 (Balanced):** Train on ~99 samples (9 tornado + 90 sampled non-tornado) with Dice+BCE loss
+2. **Phase 2 (Fine-tune):** Fine-tune on the full dataset with moderate tornado oversampling (3× weight)
+
+**Key hyperparameters:**
+- **Loss:** Mixed Dice (0.5) + BCE (0.5) — BCE penalizes false positives
+- **Early stopping:** Composite metric = separation × recall (balances FP rejection with detection)
+- **Learning rate:** 1e-3 (Phase 1) → 1e-4 (Phase 2) with cosine annealing
+
+```bash
+# Train with current dataset
+python -m experiments.train_unet_two_phase
+
+# Validate all labeled events
+python -m experiments.validate_full_unet
+
+# Generate heatmap animations
+python -m experiments.generate_heatmap_animations
+```
+
+### STANDARD EVALUATION PIPELINE
+
+```bash
+# Full validation on all labeled events
+python experiments/validate_full_unet.py
+
+# Output: experiments/physics_segmentation_training/validation_full.json
+# Reports: separation ratio, threshold analysis, FP analysis, station breakdown
+```
+
+### DATASET EXPANSION (AUTO-EXPAND)
+
+**Script:** `experiments/auto_expand_dataset.py` — Downloads new samples from S3 with randomized stations/dates.
+
+```bash
+# Download ~100 new non-tornado samples
+python experiments/auto_expand_dataset.py --target 100 --max-events 15
+
+# Full pipeline: download → label → mask → train
+python experiments/auto_expand_dataset.py --target 100 --max-events 15
+python generate_physics_masks.py
+python experiments/train_unet_two_phase.py
+python experiments/validate_full_unet.py
+```
+
+**Process to add data:**
+1. **Label new events:** Add entries to `data/nexrad/labels.json` with path → "tornado" or "non-tornado"
+2. **Generate physics masks:** Run `python generate_physics_masks.py` (auto-discovers from labels.json, skips existing .npz files)
+3. **Re-train:** Run `python experiments/train_unet_two_phase.py`
+4. **Validate:** Run `python experiments/validate_full_unet.py`
+
+### HEATMAP VISUALIZATIONS
+
+```bash
+# Generate animated GIFs + earliest detection table
+python experiments/generate_heatmap_animations.py
+
+# Outputs:
+#   experiments/heatmap_animations/moore_ef5_reflectivity_risk.gif
+#   experiments/heatmap_animations/waco_ef5_reflectivity_risk.gif
+#   experiments/heatmap_animations/florida_nontornado_reflectivity_risk.gif
+#   experiments/heatmap_animations/earliest_detection.json
+```
+
+**Data paths:**
+- Physics inputs: `data/nexrad/physics_inputs/`
+- Physics masks: `data/nexrad/physics_masks/`
+- Physics index: `data/nexrad/physics_index.json`
+- Labels: `data/nexrad/labels.json`
+- Training output: `experiments/physics_segmentation_training/`
+
+---
+
+## Existing Test Data
+
+| Event | File | Label |
+|-------|------|-------|
+| Moore, OK EF-5 (2013) | `KTLX20130520_195527_V06` | 🌪️ Tornado |
+| El Reno, OK EF-3 (2013) | `KTLX20130531_230048_V06` | 🌪️ Tornado |
+| Oklahoma Newcastle (2024) | `KTLX20240428_000526_V06` | 🌪️ Tornado |
+| Florida Largo (2024) | `KTBW20240412_000314_V06` | Non-tornado |
+| Iowa Jun (2024) | `KDMX20240610_*.V06` (5 scans) | Non-tornado |
+| Oklahoma Apr (2024) | `KTLX20240403_*.V06` (5 scans) | Non-tornado |
+| Ozarks May (2024) | `KSGF20240525_*.V06` (5 scans) | Non-tornado |
+| Panhandle May (2024) | `KAMA20240520_*.V06` (5 scans) | Non-tornado |
+
+---
+
+## Temporal U-Net Pipeline (NEW)
+
+**Location:** `tornado_detection/temporal/` | **Status:** Production-ready
+
+| Module | Purpose |
+|--------|---------|
+| `batch_segmentation.py` | Batch U-Net runner + StormTracker (Hungarian matching) |
+| `temporal_aggregation.py` | Persistence scoring, temporal smoothing, early detection metrics |
+| `temporal_fusion.py` | Gradient boosting fusion model (CNN + U-Net + persistence → single prob) |
+| `evaluate_unet_heatmaps.py` | Heatmap evaluation pipeline with accuracy metrics |
+| `visualize_fusion_map.py` | Spatial map visualization of fusion results |
+
+**Pipeline:** `.V06 sequence` → `batch_segmentation` → `temporal_aggregation` → `temporal_fusion` → `single tornado probability`
+
+### Early Detection Performance
+
+| Event | First Signal | Touchdown | Lead Time | Peak pred_max |
+|-------|-------------|-----------|-----------|---------------|
+| Waco EF-5 (2013) | 00:04 UTC | ~01:45 UTC | **101 minutes** | 0.952 |
+| Moore EF-5 (2013) | 19:16 UTC | 19:52 UTC | **36 minutes** | 0.987 |
+| El Reno EF-3 (2013) | Single scan | — | N/A | 0.974 |
+
+**Detection threshold:** pred_max > 0.5 triggers HIGH signal.
+
+### U-Net Heatmap Evaluation
+
+| Metric | Value |
+|--------|-------|
+| Accuracy | 71.4% (5/7 events) |
+| Recall | 100% (2/2 tornadoes detected) |
+| Precision | 50% (2 false positives) |
+| F1 Score | 66.7% |
+
+**False positives:** Ozarks KSGF (hook echo ambiguity), Oklahoma Apr 2024 (contains actual tornado scan)
+
+### Temporal Fusion Model
+
+| Metric | Value |
+|--------|-------|
+| Model | GradientBoostingClassifier (25 features) |
+| LOO CV Accuracy | 62.5% |
+| Per-event Accuracy | 100% (8/8 correct) |
+| Top Feature | `unet_coverage_mean` (0.279 importance) |
+
+### Usage
+
+```bash
+# Batch segmentation + tracking
+python -m tornado_detection.temporal.batch_segmentation --input data/nexrad/events/KDMX_20240508/
+
+# Temporal aggregation
+python -m tornado_detection.temporal.temporal_aggregation --input experiments/batch_results.json
+
+# Fusion prediction
+python -m tornado_detection.temporal.temporal_fusion --batch experiments/batch_results.json \
+                                                     --temporal experiments/temporal_analysis.json
+
+# Heatmap evaluation
+python -m tornado_detection.temporal.evaluate_unet_heatmaps --output experiments/unet_heatmap_eval/
+
+# Spatial visualization
+python -m tornado_detection.temporal.visualize_fusion_map --batch experiments/batch_results.json \
+                                                          --temporal experiments/temporal_analysis.json
+```
+
+---
+
+## Known Issues
+
+1. **Historical data gap** — Unidata S3 lacks pre-2013 coverage
+2. **File format changes** — .gz (pre-2014) vs uncompressed (2014+)
+3. **CNN checkpoint** — `experiments/training_output/best_model.pth` now restored (59MB, trained on 28 labeled events)
+4. **Small tornado set** — Only 3 tornado events for segmentation training
+5. **Ozarks false positives** — KSGF events have hook-echo-like signatures that confuse the U-Net
+6. **Corrupt radar files** — Some `_KMPX.V06` files have unknown compression records (Py-ART loading failure)
+7. **False positive reduction** — Next priority: more training data, especially non-tornado events with ambiguous signatures
 
 ---

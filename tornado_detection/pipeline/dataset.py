@@ -1,250 +1,266 @@
 """
-PyTorch dataset for NEXRAD tornado detection.
-
-Loads rasterized NEXRAD data and provides batched training samples
-with optional augmentation.
+Dataset classes for tornado detection ML models.
 """
 
-import os
-import glob
 import numpy as np
 import torch
-from torch.utils.data import Dataset
-from typing import List, Dict, Optional, Tuple, Callable
-import json
-
-from tornado_detection.pipeline.standard_loader import StandardNEXRADLoader, load_and_analyze
-from tornado_detection.pipeline.raster_converter import PolarToRasterConverter
-from tornado_detection.pipeline.augmentation import RadarDataAugmentor
+from torch.utils.data import Dataset, DataLoader
+from typing import List, Dict, Tuple, Optional
+from pathlib import Path
 
 
-class NexradTornadoDataset(Dataset):
+class TornadoDetectionDataset(Dataset):
     """
-    PyTorch Dataset for NEXRAD tornado detection.
+    Dataset for CNN-based tornado detection.
     
-    Loads rasterized NEXRAD data from event directories and provides
-    multi-channel feature stacks with optional augmentation.
+    Loads NEXRAD radar files, converts to raster format, and prepares
+    tensors for CNN training.
     
-    Expected directory structure:
-    data/nexrad/events/
-        KTLX_20130520/
-            KTLX20130520_195527_V06
-        KTLX_20130531/
-            KTLX20130531_230048_V06
-        ...
+    Example:
+        dataset = TornadoDetectionDataset(
+            event_files=[{'file': 'path/to/file.V06', 'label': True}],
+            loader=StandardNEXRADLoader(),
+            converter=PolarToRasterConverter(),
+            features=['reflectivity', 'velocity', 'velocity_abs']
+        )
+        image, label = dataset[0]
+        # image shape: (channels, 256, 256)
+        # label: 0 or 1
     """
     
     def __init__(
         self,
-        data_dir: str,
-        features: List[str] = ['reflectivity', 'velocity', 'velocity_abs'],
-        target_size: int = 256,
-        augment: bool = False,
-        label_file: Optional[str] = None
+        event_files: List[Dict],
+        loader: 'StandardNEXRADLoader',
+        converter: 'PolarToRasterConverter',
+        features: List[str] = ['reflectivity', 'velocity', 'velocity_abs']
     ):
         """
         Initialize dataset.
         
         Args:
-            data_dir: Path to directory containing event subdirectories
+            event_files: List of dicts with 'file' path and 'label' (bool)
+            loader: StandardNEXRADLoader instance
+            converter: PolarToRasterConverter instance
             features: List of features to extract
-            target_size: Size of output raster (H=W=target_size)
-            augment: Whether to apply data augmentation
-            label_file: Path to JSON file with event labels
-                       Format: {"path/to/event": "tornado"|"non-tornado"}
         """
-        self.data_dir = data_dir
+        self.event_files = event_files
+        self.loader = loader
+        self.converter = converter
         self.features = features
-        self.target_size = target_size
-        self.augment = augment
         
-        # Initialize loader and converter
-        self.loader = StandardNEXRADLoader()
-        self.converter = PolarToRasterConverter(grid_size=target_size)
-        
-        # Initialize augmentor if needed
-        if augment:
-            self.augmentor = RadarDataAugmentor()
-        else:
-            self.augmentor = None
-        
-        # Load labels if provided
-        self.labels = {}
-        if label_file and os.path.exists(label_file):
-            with open(label_file, 'r') as f:
-                self.labels = json.load(f)
-        
-        # Discover all radar files
-        self.samples = self._discover_samples()
-    
-    def _discover_samples(self) -> List[Dict]:
-        """
-        Discover all radar files in data directory.
-        
-        Returns:
-            List of sample dictionaries with paths and metadata
-        """
-        samples = []
-        
-        # Find all .V06 files (uncompressed)
-        v06_files = glob.glob(os.path.join(self.data_dir, "*", "*.V06"))
-        
-        # Find all decompressed files (no extension)
-        all_dirs = glob.glob(os.path.join(self.data_dir, "*"))
-        for dir_path in all_dirs:
-            if os.path.isdir(dir_path):
-                for filename in os.listdir(dir_path):
-                    filepath = os.path.join(dir_path, filename)
-                    if os.path.isfile(filepath) and not filename.endswith('.V06') and not filename.endswith('.gz'):
-                        if filename.startswith('K'):  # Radar file naming convention
-                            v06_files.append(filepath)
-        
-        # Remove duplicates
-        v06_files = list(set(v06_files))
-        
-        for filepath in v06_files:
-            # Extract label from labels dict or default to None
-            sample_label = self.labels.get(filepath, None)
-            
-            samples.append({
-                'path': filepath,
-                'label': sample_label
-            })
-        
-        print(f"Discovered {len(samples)} radar samples")
-        return samples
-    
     def __len__(self) -> int:
-        return len(self.samples)
+        return len(self.event_files)
     
-    def __getitem__(self, idx: int) -> Dict:
+    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int]:
         """
-        Load and process a single sample.
+        Get single sample.
         
         Args:
             idx: Sample index
             
         Returns:
-            Dictionary with 'tensor' (features) and 'label' (optional)
+            Tuple of (image_tensor, label)
         """
-        sample_info = self.samples[idx]
-        filepath = sample_info['path']
+        event_info = self.event_files[idx]
+        file_path = event_info['file']
+        label = 1 if event_info['label'] else 0
         
-        # Load radar data using StandardNEXRADLoader
-        result = load_and_analyze(filepath)
-        
-        # Convert to raster
-        feature_stack = self.converter.create_feature_stack(
-            loader_result=result,
-            features=self.features
+        try:
+            # Load radar data
+            result = self.loader.load_and_analyze(file_path)
+            
+            # Convert to raster feature stack
+            feature_stack = self.converter.create_feature_stack(
+                loader_result=result,
+                features=self.features
+            )
+            
+            # Convert to tensor
+            tensor = torch.from_numpy(feature_stack).float()
+            
+            # Handle NaN values
+            tensor = torch.nan_to_num(tensor, nan=0.0, posinf=100.0, neginf=-100.0)
+            
+            return tensor, label
+            
+        except Exception as e:
+            print(f"Error loading {file_path}: {e}")
+            # Return dummy sample on error
+            dummy_tensor = torch.zeros(len(self.features), 256, 256)
+            return dummy_tensor, label
+
+
+class TemporalSequenceDataset(Dataset):
+    """
+    Dataset for temporal sequence classification.
+    
+    Creates sequences of radar scans for LSTM/Temporal models.
+    
+    Example:
+        dataset = TemporalSequenceDataset(
+            events_dir='experiments/training_data/geojson',
+            sequence_length=7,
+            normalize=True
         )
+        features, label = dataset[0]
+        # features shape: (seq_len, feature_dim)
+        # label: 0 or 1
+    """
+    
+    def __init__(
+        self,
+        events_dir: str,
+        sequence_length: int = 7,
+        normalize: bool = True,
+        events_list: Optional[List[Dict]] = None
+    ):
+        """
+        Initialize dataset.
         
-        # Convert numpy array to PyTorch tensor
-        import torch
-        tensor = torch.from_numpy(feature_stack).float()
+        Args:
+            events_dir: Directory containing event GeoJSON files
+            sequence_length: Number of scans per sequence
+            normalize: Whether to normalize features
+            events_list: Optional pre-loaded events list
+        """
+        self.events_dir = Path(events_dir)
+        self.sequence_length = sequence_length
+        self.normalize = normalize
         
-        # Replace NaN values with 0 (radar data often has missing values)
-        tensor = torch.nan_to_num(tensor, nan=0.0, posinf=100.0, neginf=-100.0)
+        # Feature normalization stats
+        self.feature_means = None
+        self.feature_stds = None
         
-        # Apply augmentation if enabled
-        if self.augmentor is not None:
-            tensor = self.augmentor(tensor)
+        # Load data
+        self.events = []
+        self.sequences = []
+        self.labels = []
         
-        # Prepare output
-        # Convert string label to numeric (0 or 1)
-        label = sample_info['label']
-        if label == 'tornado':
-            label = 1
-        elif label == 'non-tornado':
-            label = 0
+        if events_list is not None:
+            self.events = events_list
         else:
-            label = None  # Keep None for unlabeled samples
+            self._load_events()
         
-        sample = {
-            'tensor': tensor,
-            'label': label,
-            'path': filepath,
-            'couplet': result.get('couplet_analysis', {})  # Include couplet analysis
-        }
+        # Build sequences
+        self._build_sequences()
         
-        return sample
+        # Compute normalization stats
+        if normalize and len(self.sequences) > 0:
+            self._compute_stats()
     
-    def get_class_distribution(self) -> Dict[str, int]:
-        """
-        Get distribution of class labels.
+    def _load_events(self):
+        """Load events from GeoJSON directory."""
+        import json
         
-        Returns:
-            Dictionary with label counts
-        """
-        distribution = {'tornado': 0, 'non-tornado': 0, 'unknown': 0}
+        for event_dir in self.events_dir.iterdir():
+            if not event_dir.is_dir():
+                continue
+            
+            # Determine label from directory name
+            is_tornado = any(t in event_dir.name.lower() 
+                           for t in ['moore', 'el_reno', 'tornado'])
+            
+            # Load all scans
+            scans = []
+            for geojson_file in sorted(event_dir.glob('*.geojson')):
+                try:
+                    with open(geojson_file, 'r') as f:
+                        geojson = json.load(f)
+                    
+                    # Extract features from first storm
+                    features = {}
+                    if 'features' in geojson and len(geojson['features']) > 0:
+                        props = geojson['features'][0].get('properties', {})
+                        features = {
+                            'area_pixels': props.get('area_pixels', 0),
+                            'centroid_x': props.get('centroid_x', 128) / 256.0,
+                            'centroid_y': props.get('centroid_y', 128) / 256.0,
+                            'velocity_mean': props.get('velocity_mean', 0) / 50.0,
+                            'velocity_std': props.get('velocity_std', 0) / 50.0,
+                            'velocity_diff': props.get('velocity_difference', 0) / 100.0,
+                            'reflectivity_mean': props.get('reflectivity_mean', 0) / 70.0,
+                            'reflectivity_max': props.get('reflectivity_max', 0) / 70.0,
+                            'has_rotation': float(props.get('has_rotation', False)),
+                            'has_high_reflectivity': float(props.get('has_high_reflectivity', False)),
+                        }
+                    
+                    scans.append(features)
+                    
+                except Exception as e:
+                    print(f"Error loading {geojson_file}: {e}")
+                    continue
+            
+            if len(scans) >= self.sequence_length:
+                self.events.append({
+                    'dir': str(event_dir),
+                    'scans': scans,
+                    'label': 1 if is_tornado else 0
+                })
+    
+    def _build_sequences(self):
+        """Build temporal sequences from events."""
+        for event in self.events:
+            scans = event['scans']
+            label = event['label']
+            
+            # Create sliding window sequences
+            for i in range(len(scans) - self.sequence_length + 1):
+                seq = scans[i:i + self.sequence_length]
+                self.sequences.append(seq)
+                self.labels.append(label)
+    
+    def _compute_stats(self):
+        """Compute feature normalization statistics."""
+        all_features = []
+        for seq in self.sequences:
+            for scan in seq:
+                features = list(scan.values())
+                all_features.append(features)
         
-        for sample in self.samples:
-            label = sample['label']
-            if label == 'tornado':
-                distribution['tornado'] += 1
-            elif label == 'non-tornado':
-                distribution['non-tornado'] += 1
-            else:
-                distribution['unknown'] += 1
+        all_features = np.array(all_features)
+        self.feature_means = np.mean(all_features, axis=0)
+        self.feature_stds = np.std(all_features, axis=0)
+        self.feature_stds = np.where(self.feature_stds == 0, 1.0, self.feature_stds)
+    
+    def _normalize(self, features: np.ndarray) -> np.ndarray:
+        """Normalize features."""
+        if self.normalize and self.feature_means is not None:
+            return (features - self.feature_means) / self.feature_stds
+        return features
+    
+    def __len__(self) -> int:
+        return len(self.sequences)
+    
+    def __getitem__(self, idx: int) -> Tuple[np.ndarray, int]:
+        """Get single sequence."""
+        seq = self.sequences[idx]
+        label = self.labels[idx]
         
-        return distribution
-
-
-def collate_fn(batch: List[Dict]) -> Dict:
-    """
-    Custom collate function for DataLoader.
+        # Build feature matrix
+        feature_matrix = []
+        for scan in seq:
+            features = list(scan.values())
+            feature_matrix.append(features)
+        
+        feature_matrix = np.array(feature_matrix, dtype=np.float32)
+        feature_matrix = self._normalize(feature_matrix)
+        
+        return feature_matrix, label
     
-    Stacks tensors and preserves metadata.
-    """
-    tensors = torch.stack([sample['tensor'] for sample in batch])
+    def get_dataloader(self, batch_size: int = 8, shuffle: bool = True) -> DataLoader:
+        """Get DataLoader for this dataset."""
+        return DataLoader(
+            self,
+            batch_size=batch_size,
+            shuffle=shuffle,
+            num_workers=0,
+            collate_fn=self._collate_fn
+        )
     
-    # Extract labels (may be None)
-    labels = [sample['label'] for sample in batch]
-    
-    # Extract paths
-    paths = [sample['path'] for sample in batch]
-    
-    # Extract couplet info
-    couplets = [sample['couplet'] for sample in batch]
-    
-    return {
-        'tensor': tensors,
-        'label': labels,
-        'path': paths,
-        'couplet': couplets
-    }
-
-
-# Example usage
-if __name__ == "__main__":
-    # Create dataset
-    dataset = NexradTornadoDataset(
-        data_dir="data/nexrad/events",
-        features=['reflectivity', 'velocity', 'velocity_abs'],
-        target_size=256,
-        augment=True
-    )
-    
-    # Get sample
-    sample = dataset[0]
-    
-    print(f"Sample tensor shape: {sample['tensor'].shape}")
-    print(f"Sample label: {sample['label']}")
-    print(f"Sample path: {sample['path']}")
-    print(f"Couplet detected: {sample['couplet']['detected']}")
-    
-    # Test with DataLoader
-    from torch.utils.data import DataLoader
-    
-    loader = DataLoader(
-        dataset,
-        batch_size=4,
-        shuffle=True,
-        collate_fn=collate_fn
-    )
-    
-    for batch in loader:
-        print(f"\nBatch:")
-        print(f"  Tensor shape: {batch['tensor'].shape}")
-        print(f"  Labels: {batch['label']}")
-        break
+    def _collate_fn(self, batch: List[Tuple]) -> Tuple:
+        """Custom collate function for sequences."""
+        features, labels = zip(*batch)
+        features = torch.from_numpy(np.stack(features))
+        labels = torch.tensor(labels)
+        return features, labels

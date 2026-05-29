@@ -1,0 +1,77 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+docs/
+knowledge/
+data/
+experiments/
+scripts/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# PyTorch
+*.pth
+*.pt
+
+# Experiments (keep only outputs, not intermediate)
+experiments/training_output/*.pth
+experiments/training_output/checkpoint_epoch_*.pth
+experiments/validation_outputs/*.png
+experiments/attention_outputs/*.png
+experiments/*.json
+!experiments/README.md
+
+# Data (keep structure, not large files)
+data/nexrad/events/**/*.V06
+data/nexrad/events/**/*_V06
+!data/nexrad/README.md
+!data/nexrad/labels.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+tmp/
+temp/
+
+# Git
+.git/
+.gitignore
+
+# Training backups
+experiments/training_output/*.backup

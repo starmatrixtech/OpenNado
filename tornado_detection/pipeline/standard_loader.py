@@ -285,6 +285,23 @@ class StandardNEXRADLoader:
             'rotation_strength': strength
         }
 
+    def load_and_analyze(self, file_path: str) -> Optional[Dict[str, Any]]:
+        """
+        Load a NEXRAD file and perform basic analysis (convenience method).
+        
+        Args:
+            file_path: Path to NEXRAD file
+            
+        Returns:
+            Dictionary with loaded data and analysis results, or None if failed
+        """
+        data = self.load(file_path)
+        if data is None:
+            return None
+        couplet_analysis = self.analyze_velocity_couplets(data)
+        data['couplet_analysis'] = couplet_analysis
+        return data
+
 
 def load_and_analyze(file_path: str) -> Optional[Dict[str, Any]]:
     """
